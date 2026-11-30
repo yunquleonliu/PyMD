@@ -55,7 +55,8 @@ if errorlevel 1 goto :fail
 
 echo [5/6] Copying documentation and helper scripts...
 copy "README.md" "%OUTPUT_DIR%\" >nul
-copy "QUICKSTART.md" "%OUTPUT_DIR%\" >nul
+copy "README_en.md" "%OUTPUT_DIR%\" >nul
+copy "DEPLOYMENT.md" "%OUTPUT_DIR%\" >nul
 copy "EXAMPLE.md" "%OUTPUT_DIR%\" >nul
 copy "LICENSE" "%OUTPUT_DIR%\" >nul
 copy "requirements.txt" "%OUTPUT_DIR%\" >nul
@@ -64,7 +65,6 @@ copy "register_md_association.bat" "%OUTPUT_DIR%\" >nul
 copy "unregister_md_association.bat" "%OUTPUT_DIR%\" >nul
 copy "run_editor.bat" "%OUTPUT_DIR%\" >nul
 copy "run_editor.ps1" "%OUTPUT_DIR%\" >nul
-copy "START_HERE.txt" "%OUTPUT_DIR%\" >nul
 
 echo [6/6] Creating release archive...
 powershell -NoProfile -Command "Compress-Archive -Path '%OUTPUT_DIR%\*' -DestinationPath '%ZIP_NAME%' -Force"

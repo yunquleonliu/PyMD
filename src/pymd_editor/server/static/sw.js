@@ -4,15 +4,19 @@
  * API calls (/api/*) always go to the network.
  */
 
-const CACHE_NAME = 'pymd-shell-v2';
+const CACHE_NAME = 'pymd-shell-v28';
+// Use self.registration.scope so paths work on any base URL
+// (localhost:8765, GitHub Pages /PyMD/, custom domain, etc.)
+const BASE = self.registration.scope;   // e.g. https://user.github.io/PyMD/
 const SHELL_ASSETS = [
-  '/',
-  '/index.html',
-  '/style.css',
-  '/app.js',
-  '/manifest.json',
-  '/icon.svg',
-  '/pyodide_worker.js',
+  BASE,
+  BASE + 'index.html',
+  BASE + 'style.css?v=28',
+  BASE + 'app.js?v=28',
+  BASE + 'config.js',
+  BASE + 'manifest.json',
+  BASE + 'icon.svg',
+  BASE + 'pyodide_worker.js',
 ];
 
 // ── Install: pre-cache shell ──────────────────────────────────────────────────
@@ -44,7 +48,23 @@ self.addEventListener('fetch', event => {
   // Never cache API requests — always go to network
   if (url.pathname.startsWith('/api/')) return;
 
-  // Cache-first for shell assets
+  // Network-first for HTML navigations so mobile/desktop pick up new asset versions
+  if (event.request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('/index.html')) {
+    event.respondWith(
+      fetch(event.request)
+        .then(response => {
+          if (response.ok && event.request.method === 'GET') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then(cache => cache.put(event.request, clone));
+          }
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Cache-first for versioned shell assets
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;

@@ -1,7 +1,7 @@
 {
-  "name": "PyMD Editor",
-  "short_name": "PyMD",
-  "description": "Local-first Markdown and PDF editor — data always stays on your machine.",
+  "name": "FileSpan",
+  "short_name": "FileSpan",
+  "description": "A local-first file workspace.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

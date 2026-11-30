@@ -16,8 +16,6 @@ from PyQt6.QtWidgets import (
     QToolBar,
     QTabWidget,
     QTabBar,
-    QWidget,
-    QHBoxLayout,
 )
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 
@@ -25,8 +23,6 @@ from .config import APP_NAME, APP_VERSION, UPDATE_MANIFEST_URL
 from .renderer import MarkdownRenderer
 from .exporter import WordExporter, PDFExporter
 from .wysiwyg_editor import EnhancedWYSIWYGEditor
-from .three_column_layout import ThreeColumnLayout, AIAssistantPanel
-from .ai_settings import get_ai_manager
 from .updater import UpdateManager
 from .pdf_tools import PDFViewer, PDFConverter, PDFMergeDialog, PDFSplitDialog
 
@@ -73,55 +69,15 @@ class MainWindow(QMainWindow):
         # 创建标签页界面
         self.tab_widget = QTabWidget(self)
         
-        # 1. 三栏布局模式（新的主要模式）
-        self.three_column_layout = ThreeColumnLayout(self)
-        self.ai_assistant = AIAssistantPanel(self)
-        
-        # 设置三栏内容
-        self.three_column_layout.set_panel_widget("left", self.editor)
-        self.three_column_layout.set_panel_widget("middle", self.preview)
-        self.three_column_layout.set_panel_widget("right", self.ai_assistant)
-        
-        # 连接布局变化信号
-        self.three_column_layout.layoutChanged.connect(self._on_layout_changed)
-        
-        # 2. WYSIWYG模式（专用编辑器）
-        # 保持现有的WYSIWYG编辑器
+        self.editor_layout = QSplitter(Qt.Orientation.Horizontal, self)
+        self.editor_layout.addWidget(self.editor)
+        self.editor_layout.addWidget(self.preview)
+        self.editor_layout.setSizes([600, 600])
 
-        # 初始化AI管理器
-        from .ai_framework import AIManager
-        self.ai_manager = AIManager(get_ai_manager())
-
-        # 更新管理器
         self.update_manager = UpdateManager(manifest_url=UPDATE_MANIFEST_URL)
 
-        # 连接AI信号
-        self.ai_assistant.ai_request.connect(self.ai_manager.process_request)
-        self.ai_manager.response_received.connect(self._on_ai_response)
-        # 流式片段信号（用于展示流式输出）
-        if hasattr(self.ai_manager, 'response_chunked'):
-            self.ai_manager.response_chunked.connect(self.ai_assistant.display_response_chunk)
-        self.ai_manager.status_changed.connect(self._on_ai_status_changed)
-
-        # 为WYSIWYG模式创建AI助手容器
-        self.wysiwyg_container = QWidget()
-        wysiwyg_layout = QHBoxLayout(self.wysiwyg_container)
-        wysiwyg_layout.setContentsMargins(0, 0, 0, 0)
-
-        # WYSIWYG编辑器占主要部分
-        wysiwyg_layout.addWidget(self.wysiwyg_editor, 3)
-
-        # 可选的AI助手面板
-        self.wysiwyg_ai_assistant = AIAssistantPanel(self)
-        self.wysiwyg_ai_assistant.ai_request.connect(self.ai_manager.process_request)
-        self.wysiwyg_ai_assistant.hide()  # 默认隐藏
-        wysiwyg_layout.addWidget(self.wysiwyg_ai_assistant, 1)
-        if hasattr(self.ai_manager, 'response_chunked'):
-            self.ai_manager.response_chunked.connect(self.wysiwyg_ai_assistant.display_response_chunk)
-
-        # 添加标签页
-        self.tab_widget.addTab(self.three_column_layout, self._get_text('three_column_mode'))
-        self.tab_widget.addTab(self.wysiwyg_container, self._get_text('wysiwyg_mode'))
+        self.tab_widget.addTab(self.editor_layout, self._get_text('editor_mode'))
+        self.tab_widget.addTab(self.wysiwyg_editor, self._get_text('wysiwyg_mode'))
 
         # Enable closable tabs for PDF viewer
         self.tab_widget.setTabsClosable(True)
@@ -178,8 +134,7 @@ class MainWindow(QMainWindow):
                 'merge_pdf': '合并 PDF…',
                 'split_pdf': '拆分 PDF…',
                 'pdf_tools_menu': 'PDF 工具',
-                'toggle_ai': '显示AI助手',
-                'three_column_mode': '三栏编辑',
+                'editor_mode': '编辑与预览',
                 'wysiwyg_mode': 'WYSIWYG 编辑',
                 'zen_mode': '禅模式',
                 'themes': '主题'
@@ -203,8 +158,7 @@ class MainWindow(QMainWindow):
                 'merge_pdf': 'Merge PDFs…',
                 'split_pdf': 'Split PDF…',
                 'pdf_tools_menu': 'PDF Tools',
-                'toggle_ai': 'Toggle AI Assistant',
-                'three_column_mode': 'Three Column Editor',
+                'editor_mode': 'Editor and Preview',
                 'wysiwyg_mode': 'WYSIWYG Editor',
                 'zen_mode': 'Zen Mode',
                 'themes': 'Themes'
@@ -243,14 +197,12 @@ class MainWindow(QMainWindow):
             self.split_pdf_action.setText(self._get_text('split_pdf'))
         if hasattr(self, 'pdf_tools_menu'):
             self.pdf_tools_menu.setTitle(self._get_text('pdf_tools_menu'))
-        self.toggle_ai_action.setText(self._get_text('toggle_ai'))
-        self.toggle_ai_action.setText(self._get_text('toggle_ai'))
         self.check_updates_action.setText(self._get_text('check_updates'))
         self.zen_mode_action.setText(self._get_text('zen_mode'))
         self.themes_menu.setTitle(self._get_text('themes'))
         
         # Update tab texts
-        self.tab_widget.setTabText(0, self._get_text('three_column_mode'))
+        self.tab_widget.setTabText(0, self._get_text('editor_mode'))
         self.tab_widget.setTabText(1, self._get_text('wysiwyg_mode'))
         
         # Recreate menu bar with new texts
@@ -318,12 +270,6 @@ class MainWindow(QMainWindow):
         self.lang_english_action.setCheckable(True)
         self.lang_english_action.triggered.connect(lambda: self.set_language('en'))
         
-        # AI助手切换动作
-        self.toggle_ai_action = QAction("显示AI助手", self)
-        self.toggle_ai_action.setCheckable(True)
-        self.toggle_ai_action.setChecked(False)
-        self.toggle_ai_action.triggered.connect(self._toggle_wysiwyg_ai)
-
         # Zen Mode
         self.zen_mode_action = QAction("禅模式", self)
         self.zen_mode_action.setShortcut("F11")
@@ -398,9 +344,6 @@ class MainWindow(QMainWindow):
             
         view_menu.addSeparator()
         view_menu.addAction(self.zen_mode_action)
-        view_menu.addSeparator()
-        view_menu.addAction(self.toggle_ai_action)
-        
         # Language menu
         lang_menu = menubar.addMenu(self._get_text('language_menu'))
         lang_menu.addAction(self.lang_chinese_action)
@@ -486,12 +429,6 @@ class MainWindow(QMainWindow):
             # 同步内容到三栏模式的编辑器和预览
             text = self.editor.toPlainText()
             self.render_preview()
-
-    def _on_layout_changed(self, proportions: list):
-        """三栏布局比例改变时的处理"""
-        # 可以在这里添加布局变化的响应逻辑
-        # 例如：调整字体大小、更新UI元素等
-        self.status.showMessage(f"Layout: {proportions[0]}%-{proportions[1]}%-{proportions[2]}%", 2000)
 
     # File ops
     def new_file(self):
@@ -779,7 +716,7 @@ class MainWindow(QMainWindow):
     def _update_title(self):
         name = self._current_file.name if self._current_file else "未命名"
         star = "*" if self._dirty else ""
-        self.setWindowTitle(f"PyMD Editor - {name}{star}")
+        self.setWindowTitle(f"{APP_NAME} - {name}{star}")
 
     def _confirm_discard_changes(self) -> bool:
         if not self._dirty:
@@ -788,29 +725,6 @@ class MainWindow(QMainWindow):
         return resp == QMessageBox.StandardButton.Yes
 
 
-        
-    def _on_ai_response(self, response):
-        """处理AI响应"""
-        if response.success:
-            self.ai_assistant.display_response(response.content)
-        else:
-            self.ai_assistant.set_status(f"Error: {response.error_message}")
-            
-    def _on_ai_status_changed(self, status: str):
-        """处理AI状态变化"""
-        self.ai_assistant.set_status(status)
-        if hasattr(self, 'wysiwyg_ai_assistant'):
-            self.wysiwyg_ai_assistant.set_status(status)
-        self.status.showMessage(status, 3000)
-        
-    def _toggle_wysiwyg_ai(self, checked: bool):
-        """切换WYSIWYG模式中的AI助手显示"""
-        if hasattr(self, 'wysiwyg_ai_assistant'):
-            if checked:
-                self.wysiwyg_ai_assistant.show()
-            else:
-                self.wysiwyg_ai_assistant.hide()
-                
     def insert_image(self):
         """插入图片到Markdown文档"""
         # 打开文件对话框选择图片

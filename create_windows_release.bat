@@ -29,7 +29,7 @@ echo start "" "PyMDEditor.exe" %%*
 echo Step 4: Copying documentation...
 copy "README.md" "release\PyMD-v0.2.0-Windows\" >nul
 copy "LICENSE" "release\PyMD-v0.2.0-Windows\" >nul
-copy "QUICKSTART.md" "release\PyMD-v0.2.0-Windows\" >nul
+copy "DEPLOYMENT.md" "release\PyMD-v0.2.0-Windows\" >nul
 
 echo Step 5: Creating README for users...
 (

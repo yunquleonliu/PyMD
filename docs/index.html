@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="FileSpan — a local-first file workspace">
+  <title>FileSpan</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=28">
+  <!-- marked.js for client-side rendering (Phase 3 standalone / PWA mode) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
+  <!-- Turndown: HTML → Markdown (used by WYSIWYG mode) -->
+  <script src="https://cdn.jsdelivr.net/npm/turndown@7/dist/turndown.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/turndown-plugin-gfm@1.0.2/dist/turndown-plugin-gfm.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.7/dist/purify.min.js"></script>
+  <!-- Browser-side PDF and document tooling for static deployments -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://unpkg.com/pdf-lib/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/docx@8.5.0/build/index.umd.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+
+  <!-- ── Toolbar ──────────────────────────────────────────────────────── -->
+  <header class="toolbar" role="toolbar" aria-label="Main toolbar">
+    <div class="workspace-intro">
+      <span class="brand">FileSpan</span>
+      <div class="workspace-vision">
+        <p class="workspace-tagline">Your private file workspace</p>
+      </div>
+      <span class="workspace-note">Local-first · Sync &amp; sharing coming later</span>
+    </div>
+
+    <div class="workspace-actions">
+      <!-- Shown when supported; disabled with a reason on insecure LAN origins. -->
+      <button class="btn hidden" id="btn-open-folder" title="Open a local folder">Open folder</button>
+      <button class="btn" id="btn-new" title="New file (Ctrl+N)">New</button>
+      <button class="btn primary" id="btn-save" title="Save (Ctrl+S)">Save</button>
+      <button class="btn hidden" id="btn-upload-file" title="Upload files to server workspace">Upload</button>
+      <input
+        class="hidden"
+        id="upload-file-input"
+        type="file"
+        multiple
+        accept=".md,.pdf,.docx,.xlsx,.pptx,image/*,video/*,.heic,.heif,.dng,.mov,.m4v"
+      >
+
+      <details class="action-menu">
+        <summary class="btn">Tools</summary>
+        <div class="menu-panel">
+          <button class="btn" id="btn-export-word" title="Export as Word (.docx)">Export Word</button>
+          <button class="btn" id="btn-print" title="Print / Save as PDF">Print / Save PDF</button>
+          <button class="btn" id="btn-pdf-tools" title="PDF Tools">PDF tools</button>
+        </div>
+      </details>
+
+      <details class="action-menu view-menu">
+        <summary class="btn">View</summary>
+        <div class="menu-panel view-toggle" role="group" aria-label="View mode">
+          <button class="view-btn" id="vbtn-wysiwyg" title="WYSIWYG edit">Visual editor</button>
+          <button class="view-btn" id="vbtn-source" title="Source only">Text Editor</button>
+          <button class="view-btn" id="vbtn-preview" title="Preview only">Preview</button>
+        </div>
+      </details>
+
+      <details class="action-menu">
+        <summary class="btn">Settings</summary>
+        <div class="menu-panel">
+          <button class="btn" id="btn-backend" title="Choose connection">Connection: <span id="backend-choice">Auto</span></button>
+          <button class="btn hidden" id="btn-direct-upload" title="Upload directly without relaying file data">Direct upload (experimental)</button>
+          <label class="dark-toggle" title="Toggle dark mode">
+            <input type="checkbox" id="dark-toggle" aria-label="Dark mode">
+            Dark mode
+          </label>
+        </div>
+      </details>
+
+      <button class="btn hidden" id="btn-account" title="Account">Account</button>
+      <div class="file-info">
+        <span id="filename">untitled.md</span>
+        <span id="dirty-indicator" aria-label="Unsaved changes" title="Unsaved changes"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- ── Main layout ──────────────────────────────────────────────────── -->
+  <div class="main-layout">
+
+    <!-- Sidebar: file browser -->
+    <aside class="sidebar" id="file-browser" aria-label="File browser">
+      <div class="sidebar-header">
+        <div class="sidebar-heading">
+          <span id="workspace-location">FileSpan Workspace</span>
+          <button class="file-actions" id="workspace-actions" type="button"
+            title="Workspace actions" aria-label="Workspace actions" aria-haspopup="menu">⋯</button>
+        </div>
+      </div>
+      <div class="sidebar-btns" aria-label="File actions">
+        <button id="btn-sidebar-upload" title="Upload files to the server workspace">Upload</button>
+        <button class="hidden" id="btn-protected-upload" title="Direct upload with a protected original">Protected direct upload</button>
+        <button class="hidden" id="btn-protected-files" title="View and download protected originals">Originals</button>
+        <button class="hidden" id="btn-organized-view" title="Browse all organized files">Organized</button>
+        <button class="hidden" id="btn-picture-view" title="Filter by pictures">Pictures</button>
+        <button class="hidden" id="btn-video-view" title="Filter by videos">Videos</button>
+      </div>
+      <div id="file-tree" role="tree" aria-label="File tree" tabindex="-1"></div>
+    </aside>
+
+    <div id="sidebar-resizer" class="sidebar-resizer" role="separator" tabindex="0"
+      aria-label="Resize file list" aria-controls="file-browser" aria-orientation="vertical"
+      title="Drag to resize the file list"></div>
+
+    <!-- Editor pane -->
+    <div class="editor-pane" id="editor-pane">
+      <div id="visual-editor-notice" class="visual-editor-notice hidden" role="alert">
+        Visual editor unavailable. Using Text Editor; check your connection and reload.
+      </div>
+      <!-- Formatting toolbar -->
+      <div class="fmt-toolbar" id="fmt-toolbar" role="toolbar" aria-label="Formatting">
+        <button class="fmt-btn" data-action="bold"   title="Bold (Ctrl+B)"><b>B</b></button>
+        <button class="fmt-btn" data-action="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+        <button class="fmt-btn" data-action="strike" title="Strikethrough">~~</button>
+        <span class="fmt-sep"></span>
+        <button class="fmt-btn" data-action="h1"  title="Heading 1">H1</button>
+        <button class="fmt-btn" data-action="h2"  title="Heading 2">H2</button>
+        <button class="fmt-btn" data-action="h3"  title="Heading 3">H3</button>
+        <span class="fmt-sep"></span>
+        <button class="fmt-btn" data-action="code"       title="Inline code">`c`</button>
+        <button class="fmt-btn" data-action="codeblock"  title="Code block">```</button>
+        <span class="fmt-sep"></span>
+        <button class="fmt-btn" data-action="link"   title="Link">🔗</button>
+        <button class="fmt-btn" data-action="image"  title="Image">🖼</button>
+        <span class="fmt-sep"></span>
+        <button class="fmt-btn" data-action="ul"    title="Bullet list">• List</button>
+        <button class="fmt-btn" data-action="ol"    title="Numbered list">1. List</button>
+        <button class="fmt-btn" data-action="quote" title="Blockquote">&gt; Quote</button>
+        <span class="fmt-sep"></span>
+        <button class="fmt-btn" data-action="hr"    title="Horizontal rule">—</button>
+        <button class="fmt-btn" data-action="table" title="Insert table">⊞ Table</button>
+      </div>
+      <textarea
+        id="editor"
+        placeholder="Start writing Markdown…"
+        spellcheck="false"
+        aria-label="Markdown editor"
+        aria-multiline="true"
+      ></textarea>
+      <!-- WYSIWYG editor: shown only in WYSIWYG mode -->
+      <div
+        id="wysiwyg-editor"
+        contenteditable="true"
+        class="wysiwyg-editor hidden"
+        spellcheck="true"
+        role="textbox"
+        aria-multiline="true"
+        aria-label="WYSIWYG editor"
+      ></div>
+    </div>
+
+    <!-- Preview pane -->
+    <div class="preview-pane" id="preview-pane">
+      <button class="mobile-back-to-files" id="mobile-back-to-files" type="button">← My files Workspace </button>
+      <div class="pane-title" id="preview-pane-title">Preview</div>
+      <!-- PDF toolbar — shown only when viewing a PDF -->
+      <div class="pdf-viewer-bar hidden" id="pdf-viewer-bar">
+        <span class="pdf-viewer-name" id="pdf-viewer-name"></span>
+        <button class="btn" id="pdf-viewer-download" title="Download PDF">⬇</button>
+        <button class="btn" id="pdf-viewer-tools" title="Open PDF Tools panel">🛠 Tools</button>
+      </div>
+      <iframe
+        id="preview"
+        sandbox="allow-scripts allow-modals"
+        title="Markdown preview"
+        aria-label="Markdown preview"
+      ></iframe>
+      <!-- PDF viewer iframe — separate from markdown preview -->
+      <iframe
+        id="pdf-viewer"
+        class="hidden"
+        title="PDF viewer"
+        aria-label="PDF viewer"
+      ></iframe>
+      <div id="media-viewer" class="media-viewer hidden">
+        <div class="media-viewer-bar">
+          <span id="media-viewer-name"></span>
+          <button class="btn hidden" id="media-viewer-organize">Organize</button>
+          <button class="btn hidden" id="media-viewer-enhance">Enhance</button>
+          <button class="btn hidden" id="media-viewer-compare">Show original</button>
+          <button class="btn hidden" id="media-viewer-label">Edit labels</button>
+          <button class="btn" id="media-viewer-download">Download</button>
+          <button class="btn" id="media-viewer-close">Back to document</button>
+        </div>
+        <div class="media-stage">
+          <img id="media-image" class="hidden" alt="">
+          <video id="media-video" class="hidden" controls playsinline preload="metadata"></video>
+          <p id="media-error" class="media-error hidden" role="alert"></p>
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="modal-overlay" id="picture-label-modal" role="dialog" aria-modal="true" aria-labelledby="picture-label-title">
+    <div class="modal account-modal">
+      <h3 id="picture-label-title">Picture labels</h3>
+      <form id="picture-label-form">
+        <label for="picture-label-name">Name</label>
+        <input id="picture-label-name" maxlength="120" required>
+        <label for="picture-label-folder">Folder</label>
+        <input id="picture-label-folder" maxlength="60" required>
+        <p class="account-error" id="picture-label-error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn" type="button" id="picture-label-cancel">Cancel</button>
+          <button class="btn primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="protected-modal" role="dialog" aria-modal="true" aria-labelledby="protected-title">
+    <div class="modal protected-modal">
+      <h3 id="protected-title">Protected originals</h3>
+      <p>Originals and working copies are stored on this server. They are not an independent backup.</p>
+      <p id="protected-status" role="status" aria-live="polite"></p>
+      <div id="protected-list"></div>
+      <div class="modal-actions">
+        <button class="btn" type="button" id="protected-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="account-modal" role="dialog" aria-modal="true" aria-labelledby="account-title">
+    <div class="modal account-modal">
+      <h3 id="account-title">Your account</h3>
+      <p class="account-help" id="account-current"></p>
+      <form id="account-form">
+        <label for="account-email">Email</label>
+        <input id="account-email" type="email" autocomplete="username" required>
+        <label for="account-password">Password</label>
+        <input id="account-password" type="password" autocomplete="current-password" minlength="12" required>
+        <p class="account-help">Email is not verified. Password recovery is not available yet.</p>
+        <p class="account-error" id="account-error" role="alert"></p>
+        <div class="modal-actions">
+          <button class="btn" type="button" id="account-register">Create account</button>
+          <button class="btn primary" type="submit">Sign in</button>
+        </div>
+      </form>
+      <div class="modal-actions account-footer">
+        <button class="btn hidden" type="button" id="account-logout">Sign out</button>
+        <button class="btn" type="button" id="account-close">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Context menu ────────────────────────────────────────────────── -->
+  <div class="ctx-menu hidden" id="ctx-menu" role="menu">
+    <button class="ctx-item hidden" id="ctx-removed" role="menuitem">↩ Recently removed</button>
+    <button class="ctx-item hidden" id="ctx-new-subfolder" role="menuitem">📁 New folder</button>
+    <button class="ctx-item" id="ctx-download" role="menuitem">⬇ Download</button>
+    <button class="ctx-item" id="ctx-rename" role="menuitem">✏ Rename</button>
+    <button class="ctx-item hidden" id="ctx-move" role="menuitem">↗ Move</button>
+    <button class="ctx-item" id="ctx-delete" role="menuitem">🗑 Delete</button>
+    <div class="ctx-sep"></div>
+    <button class="ctx-item" id="ctx-info" role="menuitem">ℹ Info</button>
+  </div>
+
+  <!-- ── PDF Tools modal ─────────────────────────────────────────────── -->
+  <div class="modal-overlay" id="pdf-modal" role="dialog" aria-modal="true" aria-labelledby="pdf-modal-title">
+    <div class="modal pdf-modal">
+      <div class="pdf-modal-header">
+        <h3 id="pdf-modal-title">📄 PDF Tools</h3>
+        <button class="modal-close" id="pdf-modal-close" aria-label="Close">×</button>
+      </div>
+
+      <!-- Tab bar -->
+      <div class="pdf-tabs" role="tablist">
+        <button class="pdf-tab active" data-tab="extract" role="tab">Extract</button>
+        <button class="pdf-tab" data-tab="merge"   role="tab">Merge</button>
+        <button class="pdf-tab" data-tab="insert"  role="tab">Insert</button>
+        <button class="pdf-tab" data-tab="toword"  role="tab">→ Word</button>
+        <button class="pdf-tab" data-tab="toexcel" role="tab">→ Excel</button>
+        <button class="pdf-tab" data-tab="toppt" role="tab">→ PowerPoint</button>
+      </div>
+
+      <!-- Info bar -->
+      <div class="pdf-info-bar" id="pdf-info-bar">No PDF selected</div>
+
+      <!-- Tab: Extract -->
+      <div class="pdf-tab-content active" id="pdf-tab-extract">
+        <p class="pdf-help">Select a PDF in the file tree, then specify pages to extract.</p>
+        <label>Pages <small>(e.g. 1-3, 5, 7)</small></label>
+        <input type="text" id="pdf-extract-pages" placeholder="1-3, 5" autocomplete="off">
+        <button class="btn primary" id="btn-pdf-extract">⬇ Extract Pages</button>
+      </div>
+
+      <!-- Tab: Merge -->
+      <div class="pdf-tab-content" id="pdf-tab-merge">
+        <p class="pdf-help">Drag PDFs from the sidebar or click Add to build the merge list.</p>
+        <div class="pdf-merge-list" id="pdf-merge-list"></div>
+        <div class="pdf-merge-controls">
+          <button class="btn" id="btn-pdf-merge-add">+ Add from tree</button>
+          <button class="btn" id="btn-pdf-merge-clear">Clear</button>
+        </div>
+        <input type="text" id="pdf-merge-filename" placeholder="merged.pdf" autocomplete="off">
+        <button class="btn primary" id="btn-pdf-merge">⬇ Merge</button>
+      </div>
+
+      <!-- Tab: Insert -->
+      <div class="pdf-tab-content" id="pdf-tab-insert">
+        <p class="pdf-help">Insert one PDF into another at a page position.</p>
+        <label>Base PDF <small>(selected in tree)</small></label>
+        <div class="pdf-path-display" id="pdf-insert-base">—</div>
+        <label>Insert PDF</label>
+        <div class="pdf-path-display" id="pdf-insert-src">—</div>
+        <button class="btn" id="btn-pdf-insert-pick">Pick insert PDF from tree</button>
+        <label>After page <small>(0 = beginning)</small></label>
+        <input type="number" id="pdf-insert-after" value="0" min="0">
+        <button class="btn primary" id="btn-pdf-insert">⬇ Insert &amp; Download</button>
+      </div>
+
+      <!-- Tab: → Word -->
+      <div class="pdf-tab-content" id="pdf-tab-toword">
+        <p class="pdf-help">Convert the selected PDF to a Word document (.docx).</p>
+        <div class="pdf-path-display" id="pdf-toword-path">—</div>
+        <button class="btn primary" id="btn-pdf-toword">⬇ Convert to Word</button>
+        <div class="pdf-convert-status hidden" id="pdf-toword-status" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Tab: → Excel -->
+      <div class="pdf-tab-content" id="pdf-tab-toexcel">
+        <p class="pdf-help">Extract text from each page into an Excel sheet (.xlsx).</p>
+        <div class="pdf-path-display" id="pdf-toexcel-path">—</div>
+        <button class="btn primary" id="btn-pdf-toexcel">⬇ Convert to Excel</button>
+        <div class="pdf-convert-status hidden" id="pdf-toexcel-status" role="status" aria-live="polite"></div>
+      </div>
+
+      <!-- Tab: → PowerPoint -->
+      <div class="pdf-tab-content" id="pdf-tab-toppt">
+        <p class="pdf-help">Convert the selected PDF into a PowerPoint deck (.pptx).</p>
+        <div class="pdf-path-display" id="pdf-toppt-path">—</div>
+        <button class="btn primary" id="btn-pdf-toppt">⬇ Convert to PowerPoint</button>
+        <div class="pdf-convert-status hidden" id="pdf-toppt-status" role="status" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Rename modal ─────────────────────────────────────────────────── -->
+  <div class="modal-overlay" id="rename-modal" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>Rename</h3>
+      <input type="text" id="rename-input" placeholder="new-name.md" autocomplete="off" spellcheck="false">
+      <div class="modal-actions">
+        <button class="btn" id="rename-cancel">Cancel</button>
+        <button class="btn primary" id="rename-confirm">Rename</button>
+      </div>
+    </div>
+  </div>
+
+<!-- ── New folder modal ─────────────────────────────────────────────── -->
+<div class="modal-overlay" id="newfolder-modal" role="dialog" aria-modal="true">
+  <div class="modal">
+    <h3>New Folder</h3>
+    <input type="text" id="newfolder-input" placeholder="folder-name" autocomplete="off" spellcheck="false">
+    <div class="modal-actions">
+      <button class="btn" id="newfolder-cancel">Cancel</button>
+      <button class="btn primary" id="newfolder-confirm">Create</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Move modal ───────────────────────────────────────────────────── -->
+<div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true" aria-labelledby="move-title">
+  <div class="modal">
+    <h3 id="move-title">Move</h3>
+    <label for="move-folder-select">Destination folder</label>
+    <select id="move-folder-select"></select>
+    <p class="account-error" id="move-error" role="alert"></p>
+    <div class="modal-actions">
+      <button class="btn" id="move-cancel">Cancel</button>
+      <button class="btn primary" id="move-confirm">Move</button>
+    </div>
+  </div>
+</div>
+
+<!-- ── Recently removed modal ───────────────────────────────────────── -->
+<div class="modal-overlay" id="removed-modal" role="dialog" aria-modal="true" aria-labelledby="removed-title">
+  <div class="modal">
+    <h3 id="removed-title">Recently removed</h3>
+    <p class="account-help">Restore an item to its logical folder. Uploaded files were never deleted.</p>
+    <div id="removed-list"></div>
+    <div class="modal-actions">
+      <button class="btn" id="removed-close">Close</button>
+    </div>
+  </div>
+</div>
+
+  <!-- ── Status bar ───────────────────────────────────────────────────── -->
+  <div class="statusbar" role="status" aria-live="polite">
+    <span id="status">Connecting — FileSpan</span>
+    <span class="right" id="wordcount"></span>
+  </div>
+
+  <!-- ── Save As modal ────────────────────────────────────────────────── -->
+  <div class="modal-overlay" id="saveas-modal" role="dialog" aria-modal="true" aria-labelledby="saveas-title">
+    <div class="modal">
+      <h3 id="saveas-title">Save As</h3>
+      <input
+        type="text"
+        id="saveas-input"
+        placeholder="filename.md"
+        aria-label="Filename"
+        autocomplete="off"
+        spellcheck="false"
+      >
+      <div class="modal-actions">
+        <button class="btn" id="saveas-cancel">Cancel</button>
+        <button class="btn primary" id="saveas-confirm">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Backend modal ────────────────────────────────────────────────── -->
+  <div class="modal-overlay" id="backend-modal" role="dialog" aria-modal="true" aria-labelledby="backend-title">
+    <div class="modal">
+      <h3 id="backend-title">Connection</h3>
+      <label class="backend-option"><input type="radio" name="backend-mode" value="auto"> Auto detect</label>
+      <label class="backend-option"><input type="radio" name="backend-mode" value="demo"> Demo / Lite only</label>
+      <label class="backend-option"><input type="radio" name="backend-mode" value="local"> Localhost backend</label>
+      <label class="backend-option"><input type="radio" name="backend-mode" value="cloud"> <span id="backend-custom-label">Official Cloud</span></label>
+      <label class="backend-option"><input type="radio" name="backend-mode" value="custom"> Custom server</label>
+      <div id="backend-input-wrap" class="hidden">
+        <input
+          type="url"
+          id="backend-input"
+          placeholder="https://your-server.example.com"
+          aria-label="Custom backend URL"
+          autocomplete="off"
+          spellcheck="false"
+        >
+      </div>
+      <p class="connection-detail" id="backend-status-detail"></p>
+      <div class="modal-actions">
+        <button class="btn" id="backend-cancel">Cancel</button>
+        <button class="btn primary" id="backend-save">Connect</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+  </script>
+  <script src="config.js"></script>
+  <script src="app.js?v=28"></script>
+</body>
+</html>

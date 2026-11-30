@@ -1,122 +1,72 @@
-﻿# PyMD Editor
+# FileSpan
 
-A simple Windows Markdown editor with live preview and multi-format export. Built with Python + PyQt6.
+**FileSpan — files across all devices, on your terms.**
 
-## ✨ Features
+FileSpan is a private file workspace across devices, with files stored on your own devices or server rather than necessarily in a public cloud.
 
-### Implemented (MVP)
-- ✅ **Live editing & preview**: Left editor + right real-time HTML preview
-- ✅ **File management**: New, Open, Save, Save As `.md`
-- ✅ **Theme switching**: Light/Dark mode (Ctrl+T)
-- ✅ **Export to Word**: Export as `.docx` (Ctrl+Shift+W)
-- ✅ **Export to PDF**: Export as PDF (Ctrl+Shift+P, requires weasyprint)
-- ✅ **Markdown extensions**: Code blocks, tables, task lists, etc.
+**Today:** browse server files, edit Markdown, preview PDFs, images and videos, and use PDF page
+tools. Automatic sync, secure pairing, cross-device sharing, and
+on-demand offline files are future goals, not implemented features. The
+default single-user API has no authentication and must not be exposed to
+untrusted networks.
 
-### Coming soon
-- ⏳ Syntax highlighting editor
-- ⏳ Custom export styles
-- ⏳ User preferences persistence
-- ⏳ Plugin system
+## Run the browser app locally
 
-## 🚀 Quick Start
-
-### Method 1: Use the launch script (recommended)
-
-Double-click to run:
-```
-run_editor.bat       (Batch)
-run_editor.ps1       (PowerShell)
+```bash
+python -m venv .venv
+# Linux/macOS: source .venv/bin/activate
+# Windows:     .venv\Scripts\activate
+python -m pip install -e ".[server]"
+python -m pymd_editor serve --dir ./data --host 127.0.0.1 --port 8765 --no-browser
 ```
 
-### Method 2: Command line launch
+Open <http://127.0.0.1:8765>. The server can read and write within the
+directory passed to `--dir`.
+The `pymd_editor` module and `pymd` command retain their old names for
+compatibility with existing installations and data.
 
-```powershell
-Set-Location -LiteralPath "C:\Users\Leon Liu\Desktop\微观社会经济\src"
-& "C:\Users\Leon Liu\Desktop\微观社会经济\.venv\Scripts\python.exe" -m pymd_editor.main
-```
+## Features
 
-## 📦 Dependencies
+- Markdown editing with live preview, WYSIWYG mode, themes, and image insertion.
+- Stable logical folders for server-backed files: rename, move, and remove
+  views without changing uploaded file paths. Browser folder access remains a
+  separate capability when supported.
+- Upload, list, preview, and download photos and videos. Preview depends on
+  the browser's format and codec support; unsupported files can be downloaded.
+- Optional protected WebRTC direct upload stores an original and a working
+  copy. Two copies on one disk are not an independent backup; see
+  [DEPLOYMENT.md](DEPLOYMENT.md#protected-direct-upload-test-version).
+- Word export (plus PDF export in the Qt desktop app) and backend PDF viewing,
+  page operations, and conversions.
+- Optional Qt desktop app:
 
-All dependencies are installed in the `.venv` virtual environment:
+  ```bash
+  python -m pip install -e ".[desktop]"
+  python -m pymd_editor
+  ```
 
-Core dependencies (already installed):
-- PyQt6 - GUI framework
-- PyQt6-WebEngine - HTML preview engine
-- markdown2 - Markdown to HTML
-- python-docx - Word document generation
+The browser app opens in Visual editor by default. Choose **View → Text
+Editor** to edit Markdown directly; visual edits may normalize Markdown
+formatting. The visual editor needs its browser libraries to load; otherwise
+the app falls back to Text Editor. Limited mobile clients show the file list
+first; tap a file to preview it and **My files** to return. They remain
+preview-only for Markdown editing. Use the actions beside a server file to
+rename or delete it.
 
-Optional (PDF export):
-```powershell
-& ".venv\Scripts\pip.exe" install weasyprint
-```
+On desktop, drag the divider beside **My files** to resize the file list, or
+focus it and use the arrow keys. The width resets when the page is reloaded.
 
-> **Note**: On Windows, weasyprint may require GTK3 runtime. If issues occur, Word export remains available.
+Use `--accounts` to enable basic accounts and separate server workspaces.
+Email verification and password recovery are not implemented; see
+[DEPLOYMENT.md](DEPLOYMENT.md) before enabling registration. For PDF output,
+choose **Save as PDF** in the browser's print dialog.
 
-## ⌨️ Shortcuts
+Browser-only mode does not provide backend PDF conversion or server file
+operations. Browsing, uploading, and downloading are not automatic sync; sync
+is not a backup. See [DEPLOYMENT.md](DEPLOYMENT.md) for deployment boundaries and
+security requirements, and [DEVELOPMENT.md](DEVELOPMENT.md) for the code map and
+validation commands.
 
-| Feature | Shortcut |
-|---------|----------|
-| New     | Ctrl+N   |
-| Open    | Ctrl+O   |
-| Save    | Ctrl+S   |
-| Save As | Ctrl+Shift+S |
-| Export PDF | Ctrl+Shift+P |
-| Export Word | Ctrl+Shift+W |
-| Toggle Theme | Ctrl+T |
+## License
 
-## 📁 Project Structure
-
-```
-微观社会经济/
-├── .venv/                      # Python virtual environment
-├── src/
-│   └── pymd_editor/
-│       ├── __init__.py         # Package init
-│       ├── main.py             # Entry point
-│       ├── app.py              # Main window & UI logic
-│       ├── renderer.py         # Markdown → HTML renderer
-│       └── exporter.py         # PDF/Word exporter
-├── requirements.txt            # Dependency list
-├── run_editor.bat              # Windows batch launch script
-├── run_editor.ps1              # PowerShell launch script
-└── README_en.md                # This document
-```
-
-## 🛠️ Development Notes
-
-This project is open source under the MIT license:
-- ✅ Free to use, no upfront payment
-- ✅ Source code is public
-- ✅ Free to modify and distribute
-- 💡 Future server-side features (like cloud sync) will be paid services only
-
-### Adding new features
-
-The project is modular and easy to extend:
-- `renderer.py` - Change rendering style or add Markdown extensions
-- `exporter.py` - Add new export formats
-- `app.py` - Add UI features or toolbar buttons
-
-### Running tests
-
-```powershell
-# Install dev dependencies
-& ".venv\Scripts\pip.exe" install pytest
-
-# Run tests (to be added)
-& ".venv\Scripts\python.exe" -m pytest
-```
-
-## 📄 License
-
-MIT License - see LICENSE file
-
-## 🤝 Contributing
-
-Issues and Pull Requests welcome!
-
----
-
-**Dev tools**: Python 3.13 + PyQt6  
-**Target platform**: Windows 10/11  
-**Dev date**: October 2025
+MIT. See [LICENSE](LICENSE).

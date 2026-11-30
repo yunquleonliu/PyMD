@@ -200,7 +200,7 @@ class UpdateManager(QObject):
         QMessageBox.information(
             parent,
             self._tr("即将退出"),
-            self._tr("安装程序已启动，PyMD Editor 将退出以完成更新。"),
+            self._tr("安装程序已启动，FileSpan将退出以完成更新。"),
         )
         QApplication.quit()
 

@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-APP_NAME = "PyMD Editor"
+APP_NAME = "FileSpan"
 APP_ID = "com.pymd.editor"
 APP_VERSION = "0.4.0"
 UPDATE_MANIFEST_URL = "https://example.com/pymd-editor/releases/latest.json"

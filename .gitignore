@@ -3,6 +3,8 @@
 venv/
 env/
 ENV/
+.filespan/
+dataraw/
 
 # Python cache
 __pycache__/
@@ -58,6 +60,10 @@ Output/*.pak
 # Test files
 test_*.py
 *_test.py
+!tests/test_desktop_workspace.py
+!tests/test_server_accounts.py
+!tests/test_web_print.py
+!tests/test_direct_upload.py
 
 # Documentation artifacts
 PDF_EXPORT_IMPROVEMENTS.md

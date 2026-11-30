@@ -1,0 +1,15 @@
+[Unit]
+Description=FileSpan direct-transfer server on 10.0.0.206
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/datapai/PyMD
+EnvironmentFile=/datapai/PyMD/deploy/filespan-206.env
+ExecStart=/datapai/PyMD/.venv/bin/python -m pymd_editor.server.serve --dir data --host 0.0.0.0 --port 8080 --no-browser --accounts --trusted-proxies 127.0.0.1,10.0.0.206
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
